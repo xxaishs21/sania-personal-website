@@ -13,20 +13,24 @@ export const pages = [
   ['/projects/cross-it', 'CrossIT'], ['/projects/ndc', 'Nuit du Code'],
 ]
 
-const query = `
-  SELECT day, path, views FROM (
-  SELECT toString(toDate(toTimeZone(timestamp, 'Europe/Paris'))) AS day,
-         replaceRegexpOne(lower(properties.$pathname), '/+$', '') AS path, count() AS views
-  FROM events
+const pathExpression = "replaceRegexpOne(lower(properties.$pathname), '/+$', '')"
+const trackedEvents = `FROM events
   WHERE event = '$pageview'
     AND properties.$host IN ('saniamattan.com', 'www.saniamattan.com')
+    AND ${pathExpression} IN (${pages.map(([path]) => "'" + (path === '/' ? '' : path) + "'").join(', ')})`
+
+const query = `
+  SELECT scope, day, path, views, visitors FROM (
+  SELECT 'daily' AS scope, toString(toDate(toTimeZone(timestamp, 'Europe/Paris'))) AS day,
+         ${pathExpression} AS path, count() AS views, uniqExact(distinct_id) AS visitors
+  ${trackedEvents}
     AND toDate(toTimeZone(timestamp, 'Europe/Paris')) >= toDate(toTimeZone(now(), 'Europe/Paris')) - INTERVAL 29 DAY
-    AND replaceRegexpOne(lower(properties.$pathname), '/+$', '') IN (${pages.map(([path]) => "'" + (path === '/' ? '' : path) + "'").join(', ')})
   GROUP BY day, path
   UNION ALL
-  SELECT toString(toDate(toTimeZone(min(timestamp), 'Europe/Paris'))) AS day, '__first__' AS path, count() AS views
-  FROM events
-  WHERE event = '$pageview' AND properties.$host IN ('saniamattan.com', 'www.saniamattan.com')
+  SELECT 'history' AS scope, toString(toDate(toTimeZone(min(timestamp), 'Europe/Paris'))) AS day,
+         ${pathExpression} AS path, count() AS views, uniqExact(distinct_id) AS visitors
+  ${trackedEvents}
+  GROUP BY path
   )
   LIMIT 1000
 `
@@ -37,10 +41,12 @@ async function loadTraffic() {
   const dates = Array.from({ length: 30 }, (_, i) =>
     new Date(end - (29 - i) * dayMs).toISOString().slice(0, 10))
   const demo = !projectId && !apiKey
-  const series = pages.map(([path, label], index) => ({
-    path, label,
-    values: dates.map((_, i) => demo ? Math.round(8 + 5 * Math.sin(i * .7 + index) + ((i * 3 + index * 7) % 11)) : 0),
-  }))
+  const series = pages.map(([path, label], index) => {
+    const values = dates.map((_, i) => demo ? Math.round(8 + 5 * Math.sin(i * .7 + index) + ((i * 3 + index * 7) % 11)) : 0)
+    const dailyVisitors = values.map(views => Math.ceil(views * 0.6))
+    const totalVisitors = demo ? Math.max(...dailyVisitors) + 35 + index : 0
+    return { path, label, values, dailyVisitors, totalVisitors }
+  })
   if (demo) return { demo, dates, series, updated }
 
   if (!apiKey || !/^\d+$/.test(projectId ?? '')) throw new Error('Configuration PostHog incomplète.')
@@ -55,18 +61,29 @@ async function loadTraffic() {
   }
   const { results } = await response.json()
   if (!Array.isArray(results)) throw new Error('Réponse PostHog incomplète.')
-  for (const [date, rawPath, count] of results) {
+  let firstDay
+  for (const [scope, date, rawPath, count, uniques] of results) {
     if (typeof rawPath !== 'string') continue
     const path = rawPath.replace(/\/+$/, '') || '/'
     const item = series.find(page => page.path === path)
+    if (!item) continue
+    const visitors = Number(uniques)
+    if (!Number.isSafeInteger(visitors) || visitors < 0) throw new Error('Nombre de visiteurs invalide.')
+    if (scope === 'history') {
+      item.totalVisitors = visitors
+      if (!firstDay || date < firstDay) firstDay = date
+      continue
+    }
     const day = dates.indexOf(date)
     const value = Number(count)
-    if (item && day >= 0 && Number.isSafeInteger(value) && value >= 0) item.values[day] += value
+    if (scope === 'daily' && day >= 0 && Number.isSafeInteger(value) && value >= 0) {
+      item.values[day] = value
+      item.dailyVisitors[day] = visitors
+    }
   }
-  const first = results.find(row => row[1] === '__first__' && Number(row[2]) > 0)
-  const start = first ? dates.filter(day => day < first[0]).length : dates.length
+  const start = firstDay ? dates.filter(day => day < firstDay).length : dates.length
   return { demo, dates: dates.slice(start),
-    series: series.map(item => ({ ...item, values: item.values.slice(start) })), updated }
+    series: series.map(item => ({ ...item, values: item.values.slice(start), dailyVisitors: item.dailyVisitors.slice(start) })), updated }
 }
 
 let cached

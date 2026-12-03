@@ -34,7 +34,7 @@ const styles = `
   .note { margin: 1rem 0; border-radius: 12px; background: #f8e8ef; padding: .7rem .9rem; color: #70253f; }
   .fields { display: grid; gap: .7rem; margin-top: 1.5rem; }
   label { color: #70253f; font-weight: 650; }
-  input, button, .range a { font: inherit; min-height: 44px; border: 1px solid #c98fa6; border-radius: 11px; padding: .65rem .9rem; }
+  input, select, button, .range a { font: inherit; min-height: 44px; border: 1px solid #c98fa6; border-radius: 11px; padding: .65rem .9rem; }
   input { background: #fff; color: #502238; width: 100%; }
   button, .range a { cursor: pointer; background: #fff9fb; color: #70253f; font-weight: 650; }
   .primary, .range a[aria-current] { background: #792d49; color: #fff; border-color: #792d49; }
@@ -48,7 +48,10 @@ const styles = `
   legend { font-weight: 650; color: #70253f; }
   svg { display: block; width: 100%; height: auto; }
   svg text { font: 13px system-ui; fill: #684653; }
-  #detail { display: block; min-height: 2.5em; margin-top: .5rem; }
+  .metric { margin-top: 1.5rem; padding-top: 1.3rem; border-top: 1px solid #ebcad7; }
+  .detail { display: block; min-height: 2.5em; margin-top: .5rem; }
+  #history-page { display: block; background: #fff; color: #502238; margin: .4rem 0; max-width: 100%; }
+  #history-count { display: block; font: 500 2.6rem Georgia, serif; color: #70253f; }
   #date { padding: 0; accent-color: #792d49; }
   #status { margin: .7rem 0; font-size: .9rem; }
 `
@@ -75,15 +78,23 @@ function login(error = '') {
 function dashboard() {
   return page(`<header><div><span class="label">Portfolio Sania</span><h1>Statistiques</h1></div>
     <form method="post" action="/admin/logout"><button>Se déconnecter</button></form></header>
-    <section class="card report"><h2>Vues par page</h2>
+    <div class="card report">
       <p id="status" role="status">Chargement…</p><button type="button" id="refresh">Actualiser</button>
       <div id="report" hidden><fieldset><legend>Période</legend><div class="controls">
         <label><input type="radio" name="days" value="7" checked>7 jours</label>
         <label><input type="radio" name="days" value="30">30 jours</label></div></fieldset>
         <fieldset><legend>Pages à comparer</legend><div class="controls" id="pages"></div></fieldset>
-        <svg id="chart" viewBox="0 0 660 240" role="img" aria-label="Nombre de vues par jour"></svg>
         <label for="date">Détail par jour</label><input type="range" id="date" min="0" value="0">
-        <output id="detail" for="date"></output></div></section>
+        <section class="metric"><h2>Vues par page</h2>
+          <svg id="chart" role="img" aria-label="Vues par page et par jour"></svg>
+          <output class="detail" id="detail" for="date"></output></section>
+        <section class="metric"><h2>Visiteurs uniques par jour</h2>
+          <svg id="unique-chart" role="img" aria-label="Visiteurs uniques par page et par jour"></svg>
+          <output class="detail" id="unique-detail" for="date"></output></section>
+        <section class="metric"><h2>Visiteurs uniques depuis le début du suivi</h2>
+          <label for="history-page">Page</label><select id="history-page"></select>
+          <output id="history-count" for="history-page"></output></section>
+      </div></div>
       <script type="module" src="/admin/chart.js"></script>`)
 }
 
