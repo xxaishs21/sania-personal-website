@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import sirv from 'sirv'
-import { traffic } from './traffic.mjs'
+import { countingFrom, traffic } from './traffic.mjs'
 
 const chartScript = await readFile(new URL('./chart.js', import.meta.url))
 
@@ -76,9 +76,13 @@ function login(error = '') {
 }
 
 function dashboard() {
+  const startLabel = new Date(countingFrom).toLocaleString('fr-FR', {
+    timeZone: 'Europe/Paris', dateStyle: 'long', timeStyle: 'medium',
+  })
   return page(`<header><div><span class="label">Portfolio Sania</span><h1>Statistiques</h1></div>
     <form method="post" action="/admin/logout"><button>Se déconnecter</button></form></header>
     <div class="card report">
+      <p>Statistiques depuis le <time datetime="${countingFrom}">${startLabel}</time> (heure de Paris).</p>
       <p id="status" role="status">Chargement…</p><button type="button" id="refresh">Actualiser</button>
       <div id="report" hidden><fieldset><legend>Période</legend><div class="controls">
         <label><input type="radio" name="days" value="7" checked>7 jours</label>

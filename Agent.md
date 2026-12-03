@@ -21,6 +21,8 @@ Connectez-vous, cochez CV et Contact, puis passez de 7 à 30 jours. Les deux gra
 - `admin/traffic.mjs` utilise `POSTHOG_PROJECT_ID` et `POSTHOG_PERSONAL_API_KEY` côté serveur. Pour chaque page, le rapport compte les vues et les identifiants de navigateur distincts par jour (heure de Paris), puis les identifiants distincts sur tout l’historique disponible. Un visiteur qui revient deux jours de suite compte chaque jour et une seule fois dans le total historique de cette page. Gardez la clé personnelle dans l’environnement serveur. Le rapport est conservé en mémoire 24 heures. Le bouton **Actualiser** demande une nouvelle lecture via `POST /admin/data`.
 - Pour la démo, laissez les deux variables de lecture PostHog absentes. Le graphique indique alors que les chiffres sont fictifs. Pour ajouter une page à comparer, reprenez son chemin dans le routeur du portfolio et ajoutez-le à la liste `pages` de `admin/traffic.mjs`.
 
+Les trois indicateurs commencent à l’instant UTC défini par `countingFrom` dans `admin/traffic.mjs`. La limite est inclusive et commune aux totaux historiques et aux graphiques journaliers. Les événements antérieurs restent dans PostHog.
+
 ## Publier le portfolio et l’admin sur Railway
 
 Dans le service Railway associé à `saniamattan.com`, définissez `ADMIN_PASSWORD` dans **Variables** avec un mot de passe privé réservé à la production. Configurez les variables PostHog décrites ci-dessus pour compter et afficher les vues réelles.

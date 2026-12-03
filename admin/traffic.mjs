@@ -1,4 +1,5 @@
 const dayMs = 86_400_000
+export const countingFrom = '2026-12-03T21:52:50Z'
 const projectId = process.env.POSTHOG_PROJECT_ID
 const apiKey = process.env.POSTHOG_PERSONAL_API_KEY
 const parisDate = new Intl.DateTimeFormat('en-CA', {
@@ -16,6 +17,7 @@ export const pages = [
 const pathExpression = "replaceRegexpOne(lower(properties.$pathname), '/+$', '')"
 const trackedEvents = `FROM events
   WHERE event = '$pageview'
+    AND timestamp >= parseDateTimeBestEffort('${countingFrom}')
     AND properties.$host IN ('saniamattan.com', 'www.saniamattan.com')
     AND ${pathExpression} IN (${pages.map(([path]) => "'" + (path === '/' ? '' : path) + "'").join(', ')})`
 
@@ -27,7 +29,7 @@ const query = `
     AND toDate(toTimeZone(timestamp, 'Europe/Paris')) >= toDate(toTimeZone(now(), 'Europe/Paris')) - INTERVAL 29 DAY
   GROUP BY day, path
   UNION ALL
-  SELECT 'history' AS scope, toString(toDate(toTimeZone(min(timestamp), 'Europe/Paris'))) AS day,
+  SELECT 'history' AS scope, '' AS day,
          ${pathExpression} AS path, count() AS views, uniqExact(distinct_id) AS visitors
   ${trackedEvents}
   GROUP BY path
@@ -38,13 +40,14 @@ const query = `
 async function loadTraffic() {
   const updated = new Date()
   const end = Date.parse(parisDate.format(updated) + 'T00:00:00Z')
+  const firstDay = parisDate.format(new Date(countingFrom))
   const dates = Array.from({ length: 30 }, (_, i) =>
-    new Date(end - (29 - i) * dayMs).toISOString().slice(0, 10))
+    new Date(end - (29 - i) * dayMs).toISOString().slice(0, 10)).filter(date => date >= firstDay)
   const demo = !projectId && !apiKey
   const series = pages.map(([path, label], index) => {
-    const values = dates.map((_, i) => demo ? Math.round(8 + 5 * Math.sin(i * .7 + index) + ((i * 3 + index * 7) % 11)) : 0)
+    const values = dates.map((date, i) => demo && date > firstDay ? Math.round(8 + 5 * Math.sin(i * .7 + index) + ((i * 3 + index * 7) % 11)) : 0)
     const dailyVisitors = values.map(views => Math.ceil(views * 0.6))
-    const totalVisitors = demo ? Math.max(...dailyVisitors) + 35 + index : 0
+    const totalVisitors = demo ? Math.max(0, ...dailyVisitors, Math.ceil(dailyVisitors.reduce((sum, n) => sum + n, 0) / 2)) : 0
     return { path, label, values, dailyVisitors, totalVisitors }
   })
   if (demo) return { demo, dates, series, updated }
@@ -61,7 +64,6 @@ async function loadTraffic() {
   }
   const { results } = await response.json()
   if (!Array.isArray(results)) throw new Error('Réponse PostHog incomplète.')
-  let firstDay
   for (const [scope, date, rawPath, count, uniques] of results) {
     if (typeof rawPath !== 'string') continue
     const path = rawPath.replace(/\/+$/, '') || '/'
@@ -71,7 +73,6 @@ async function loadTraffic() {
     if (!Number.isSafeInteger(visitors) || visitors < 0) throw new Error('Nombre de visiteurs invalide.')
     if (scope === 'history') {
       item.totalVisitors = visitors
-      if (!firstDay || date < firstDay) firstDay = date
       continue
     }
     const day = dates.indexOf(date)
@@ -81,9 +82,7 @@ async function loadTraffic() {
       item.dailyVisitors[day] = visitors
     }
   }
-  const start = firstDay ? dates.filter(day => day < firstDay).length : dates.length
-  return { demo, dates: dates.slice(start),
-    series: series.map(item => ({ ...item, values: item.values.slice(start), dailyVisitors: item.dailyVisitors.slice(start) })), updated }
+  return { demo, dates, series, updated }
 }
 
 let cached
